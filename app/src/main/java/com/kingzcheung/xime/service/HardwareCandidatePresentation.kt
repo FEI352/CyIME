@@ -46,13 +46,12 @@ internal data class HardwareCandidatePresentation(
  */
 internal fun hardwareWindowSize(remaining: Int, fit: Int): Int {
     if (remaining <= 0) return 0
+    // 2026-12-29: 物理键盘候选窗固定 5 个（Windows 同款 1-5 编号）—— 不再按宽度 / 尾组平分变来变去。
     val f = fit.coerceIn(1, HARDWARE_PAGE_SIZE)
-    if (remaining <= f) return remaining
-    if (remaining >= 2 * f) return f
-    return (remaining + 1) / 2
+    return remaining.coerceAtMost(f)
 }
 
-internal const val HARDWARE_PAGE_SIZE = 10
+internal const val HARDWARE_PAGE_SIZE = 5
 
 internal fun hardwareCandidatePresentation(
     state: CandidateState,
