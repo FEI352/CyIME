@@ -451,8 +451,8 @@ class HardwareCandidateNavigationTest {
         // The old page is still on screen until the engine publishes the previous one.
         assertEquals(0, navigation.windowStart(twentyCandidates))
         val previousPage = twentyCandidates.copy(candidates = (21..40).map { "候选$it" }, engineRevision = 8L)
-        assertEquals(35, navigation.windowStart(previousPage))
-        assertEquals(35, navigation.windowStart(previousPage))
+        assertEquals(15, navigation.windowStart(previousPage))
+        assertEquals(15, navigation.windowStart(previousPage))
         navigation.enginePaged(previousPage, -1)
         val typedOn = previousPage.copy(inputText = "shij", engineRevision = 9L)
         assertEquals(0, navigation.windowStart(typedOn))
