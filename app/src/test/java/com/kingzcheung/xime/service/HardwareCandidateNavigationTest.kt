@@ -194,7 +194,7 @@ class HardwareCandidateNavigationTest {
         val source = snapshot(composition.copy(candidates = (0..15).map { "词$it" }, hasNextPage = true, hasPrevPage = true))
         repeat(20) { navigation.decide(HardwareCandidateKey.RIGHT, source, true) }
         // 16 个候选按放得下的个数平均分组（b9617b55）：8、8 两组，高亮最多走到第 8 个。
-        assertEquals(7, navigation.selectedIndex(source))
+        assertEquals(HARDWARE_PAGE_SIZE - 1, navigation.selectedIndex(source))
         assertEquals(HardwareCandidateDecision.Page(1, wholeWindow = true),
             navigation.decide(HardwareCandidateKey.RIGHT, source, true, pageAtBoundary = true))
         assertEquals(HardwareCandidateDecision.Page(-1), navigation.decide(HardwareCandidateKey.LEFT, source, true, pageAtBoundary = true))
@@ -428,17 +428,16 @@ class HardwareCandidateNavigationTest {
         val navigation = HardwareCandidateNavigation()
         assertEquals(0, navigation.windowStart(twentyCandidates))
         val first = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false)
-        assertEquals((1..10).map { "候选$it" }, first.words)
+        // 2026-12-29: 固定 5 个 —— 一页 20 个候选拆成 5/5/5/5 四组。
+        assertEquals((1..5).map { "候选$it" }, first.words)
         assertTrue(first.presentation.hasNextPage)
         assertFalse(first.presentation.hasPreviousPage)
-        assertTrue(navigation.moveWindow(twentyCandidates, 1))
-        val second = first.copy(windowStart = navigation.windowStart(twentyCandidates))
-        assertEquals((11..20).map { "候选$it" }, second.words)
-        assertTrue(second.presentation.hasPreviousPage)
+        val starts = mutableListOf(0)
+        while (navigation.moveWindow(twentyCandidates, 1)) starts += navigation.windowStart(twentyCandidates)
+        assertEquals(listOf(0, 5, 10, 15), starts)
         // The engine still has a next page: the window cannot pass the end of this page by itself.
-        assertTrue(second.presentation.hasNextPage)
-        assertFalse(navigation.moveWindow(twentyCandidates, 1))
-        assertTrue(navigation.moveWindow(twentyCandidates, -1))
+        assertTrue(first.presentation.hasNextPage)
+        while (navigation.moveWindow(twentyCandidates, -1)) { }
         assertEquals(0, navigation.windowStart(twentyCandidates))
         assertFalse(navigation.moveWindow(twentyCandidates, -1))
         // A page that fits needs no window.
@@ -452,8 +451,8 @@ class HardwareCandidateNavigationTest {
         // The old page is still on screen until the engine publishes the previous one.
         assertEquals(0, navigation.windowStart(twentyCandidates))
         val previousPage = twentyCandidates.copy(candidates = (21..40).map { "候选$it" }, engineRevision = 8L)
-        assertEquals(10, navigation.windowStart(previousPage))
-        assertEquals(10, navigation.windowStart(previousPage))
+        assertEquals(35, navigation.windowStart(previousPage))
+        assertEquals(35, navigation.windowStart(previousPage))
         navigation.enginePaged(previousPage, -1)
         val typedOn = previousPage.copy(inputText = "shij", engineRevision = 9L)
         assertEquals(0, navigation.windowStart(typedOn))
@@ -497,16 +496,17 @@ class HardwareCandidateNavigationTest {
     // 用户 11-16：平板接蓝牙键盘输 yi，一行放得下 9 个，原来按 9、9、2 分组，第三组空一大片，每页循环。
     // 11-19：第一组放满（不再先画满再缩，宽度不跳），最后两组平分。
     @Test fun aPageThatDoesNotDivideEvenlyIsSplitIntoEvenGroups() {
-        assertEquals(listOf(9, 6, 5), generateSequence(20) { it - hardwareWindowSize(it, 9) }
+        // 2026-12-29: 物理键盘候选窗固定 5 个 —— 不再按放得下几个 / 尾组平分变来变去。
+        assertEquals(listOf(5, 5, 5, 5), generateSequence(20) { it - hardwareWindowSize(it, 9) }
             .takeWhile { it > 0 }.map { hardwareWindowSize(it, 9) }.toList())
-        assertEquals(10, hardwareWindowSize(20, 10))
+        assertEquals(5, hardwareWindowSize(20, 10))
         assertEquals(5, hardwareWindowSize(5, 9))
-        assertEquals(listOf(8, 8), generateSequence(16) { it - hardwareWindowSize(it, 10) }
+        assertEquals(listOf(5, 5, 5, 1), generateSequence(16) { it - hardwareWindowSize(it, 10) }
             .takeWhile { it > 0 }.map { hardwareWindowSize(it, 10) }.toList())
         val navigation = HardwareCandidateNavigation()
         navigation.reportShown(twentyCandidates.candidates.take(10), 9)
         val first = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false, windowStep = navigation.step(twentyCandidates))
-        assertEquals((1..9).map { "候选$it" }, first.words)
+        assertEquals((1..5).map { "候选$it" }, first.words)
         val sizes = mutableListOf(first.words.size)
         while (navigation.moveWindow(twentyCandidates, 1)) {
             val start = navigation.windowStart(twentyCandidates)
@@ -515,7 +515,7 @@ class HardwareCandidateNavigationTest {
             sizes += shown.words.size
             navigation.reportShown(shown.words, shown.words.size)
         }
-        assertEquals(listOf(9, 6, 5), sizes)
+        assertEquals(listOf(5, 5, 5, 5), sizes)
     }
 
     // 他 12-16：悬浮候选卡一组放 5 个，右方向键走过第 5 个翻到下一组，再左移回来：回来的这组照样 5 个、
@@ -547,9 +547,10 @@ class HardwareCandidateNavigationTest {
         assertEquals(HARDWARE_PAGE_SIZE, navigation.step(twentyCandidates))
         navigation.reportShown(twentyCandidates.candidates.take(9), 5)  // the Samsung-style bar draws nine
         assertEquals(5, navigation.step(twentyCandidates))
-        val whole = HardwareCandidateSnapshot(1, pinyin26, tenOnOnePage, false)
+        // 2026-12-29: 物理键盘候选窗固定 5 个 —— 少于 5 个候选时整页显示、不翻页。
+        val whole = HardwareCandidateSnapshot(1, pinyin26, composition, false)
         assertFalse(whole.presentation.hasNextPage)
-        assertEquals(tenOnOnePage.candidates, whole.words)
+        assertEquals(composition.candidates, whole.words)
     }
 
     @Test fun walkingOffTheLastNumberedWordSkipsTheWholeWindow() {
@@ -579,8 +580,8 @@ class HardwareCandidateNavigationTest {
             windowStart = navigation.windowStart(twentyCandidates))
         assertEquals(HardwareCandidateDecision.Confirm(2, false),
             physicalCandidateDecision(HardwareCandidateKey.DIGIT, source, true, digitIndex = 2))
-        assertEquals(12, source.windowStart + 2)
-        assertEquals("候选13", source.words[2])
+        assertEquals(7, source.windowStart + 2)
+        assertEquals("候选8", source.words[2])
         assertEquals(HardwareCandidateDecision.Confirm(0, false),
             physicalCandidateDecision(HardwareCandidateKey.SPACE, source, true))
     }
@@ -621,13 +622,13 @@ class HardwareCandidateNavigationTest {
         assertEquals(HARDWARE_PAGE_SIZE, navigation.step(longSentencePage))
         val dockedSnapshot = HardwareCandidateSnapshot(1, pinyin26, longSentencePage, false,
             windowStart = navigation.windowStart(longSentencePage), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
-        assertEquals(10, dockedSnapshot.words.size)
-        for (digit in 1..9) {
+        assertEquals(HARDWARE_PAGE_SIZE, dockedSnapshot.words.size)
+        for (digit in 1 until HARDWARE_PAGE_SIZE) {
             assertEquals(HardwareCandidateDecision.Confirm(digit, false),
                 physicalCandidateDecision(HardwareCandidateKey.DIGIT, dockedSnapshot, true, digitIndex = digit))
         }
         assertTrue(navigation.moveWindow(longSentencePage, 1, stepOverride = HARDWARE_PAGE_SIZE, fixedStride = true))
-        assertEquals(10, navigation.windowStart(longSentencePage))
+        assertEquals(HARDWARE_PAGE_SIZE, navigation.windowStart(longSentencePage))
     }
 
     /** 12-10 用户反馈：物理键盘左右键逐个选候选词，走到组末翻到下一组首项，按左键翻回上一组时高亮落在上一组末项，空格确认高亮词。 */
@@ -635,17 +636,17 @@ class HardwareCandidateNavigationTest {
         val navigation = HardwareCandidateNavigation()
         val firstWindow = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
             windowStart = navigation.windowStart(twentyCandidates), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
-        assertEquals(10, firstWindow.words.size)
-        // 连续按右键走到第 10 个候选（index = 9）。
-        for (expected in 1..9) {
+        assertEquals(HARDWARE_PAGE_SIZE, firstWindow.words.size)
+        // 连续按右键走到第 5 个候选（index = 4）。
+        for (expected in 1 until HARDWARE_PAGE_SIZE) {
             assertEquals(
                 HardwareCandidateDecision.Highlight(expected),
                 navigation.decide(HardwareCandidateKey.RIGHT, firstWindow, true, pageAtBoundary = true),
             )
         }
-        assertEquals(9, navigation.selectedIndex(firstWindow))
+        assertEquals(HARDWARE_PAGE_SIZE - 1, navigation.selectedIndex(firstWindow))
         assertEquals(
-            HardwareCandidateDecision.Confirm(9, false),
+            HardwareCandidateDecision.Confirm(HARDWARE_PAGE_SIZE - 1, false),
             navigation.decide(HardwareCandidateKey.SPACE, firstWindow, true, pageAtBoundary = true),
         )
         // 再按一下右键：在组末触发翻到下一组（候选 11..20）。
@@ -656,7 +657,7 @@ class HardwareCandidateNavigationTest {
         assertTrue(navigation.moveWindow(twentyCandidates, 1, stride = firstWindow.words.size, fixedStride = true))
         val secondWindow = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
             windowStart = navigation.windowStart(twentyCandidates), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
-        assertEquals(10, secondWindow.windowStart)
+        assertEquals(HARDWARE_PAGE_SIZE, secondWindow.windowStart)
         // 在第二组首项（index = 0）按左键：翻回第一组，并通过 highlightTail 定位在第一组末项（index = 9）。
         assertEquals(
             HardwareCandidateDecision.Page(-1, wholeWindow = false),
@@ -666,13 +667,13 @@ class HardwareCandidateNavigationTest {
         val backToFirst = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
             windowStart = navigation.windowStart(twentyCandidates), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
         navigation.highlightTail(backToFirst)
-        assertEquals(9, navigation.selectedIndex(backToFirst))
+        assertEquals(HARDWARE_PAGE_SIZE - 1, navigation.selectedIndex(backToFirst))
         assertEquals(
-            HardwareCandidateDecision.Highlight(8),
+            HardwareCandidateDecision.Highlight(HARDWARE_PAGE_SIZE - 2),
             navigation.decide(HardwareCandidateKey.LEFT, backToFirst, true, pageAtBoundary = true),
         )
         assertEquals(
-            HardwareCandidateDecision.Confirm(8, false),
+            HardwareCandidateDecision.Confirm(HARDWARE_PAGE_SIZE - 2, false),
             navigation.decide(HardwareCandidateKey.SPACE, backToFirst, true, pageAtBoundary = true),
         )
     }
