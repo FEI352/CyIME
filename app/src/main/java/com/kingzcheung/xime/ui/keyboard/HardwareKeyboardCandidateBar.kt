@@ -300,6 +300,10 @@ internal fun HardwareKeyboardCandidateBar(
                 .coerceIn(noticeMinWidth, maxCardWidth)
         // 组词时和上屏后（联想）用同一条宽度：按当前这组候选实际算出来的 naturalWidth。
         val contentWidth = naturalWidth
+        android.util.Log.i("HWKBD", "bar width: maxWidth=${maxWidth.value}dp safeHostW=${safeHostWidth.value} " +
+            "maxCardW=${maxCardWidth.value} n=${candidates.size} shown=$shownCount textW=${textWidth}px " +
+            "buttons=$buttons naturalW=${naturalWidth.value}dp contentW=${contentWidth.value}dp " +
+            "constraintsMax=${constraints.maxWidth}px commentsShown=$commentsShown")
         val reportFit = onShown.takeIf { !fullBottomStrip && contentWidth >= maxCardWidth }
         val dockBounds = if (bottomDocked) hostPositionInWindow?.let { originInWindow ->
             avoidBoundsInWindow?.let { IntOffset(it.left - originInWindow.x, it.top - originInWindow.y) }
@@ -420,7 +424,10 @@ internal fun HardwareKeyboardCandidateBar(
         // its own touch region, leaving the gap and the rest of the editor usable.
         Column(Modifier.absoluteOffset { IntOffset(x, y) }
             .graphicsLayer { alpha = overlapAlpha }.widthIn(max = maxCardWidth)
-            .heightIn(max = maxCardHeight).onSizeChanged { cardSize = it }
+            .heightIn(max = maxCardHeight).onSizeChanged {
+                cardSize = it
+                android.util.Log.i("HWKBD", "card measured=${it.width}x${it.height}")
+            }
             .then(if (!canDragCandidate) Modifier else Modifier.pointerInput(fullBottomStrip) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

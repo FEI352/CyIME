@@ -71,6 +71,11 @@ data class HardwareKeyboardOptions(
      */
     val showScreenKeyboard: Boolean = false,
     /**
+     * 强制硬件键盘模式（task-97）：自动检测不到实体键盘时也按「已连接」对待（悬浮工具栏/候选窗照常出现）。
+     * 给「键盘明明接着，系统报的 keyboardType/descriptor 却对不上」这类机型兜底。默认关。
+     */
+    val forceConnected: Boolean = false,
+    /**
      * 独立候选窗口位置模式（与工具栏位置彻底解耦）：
      * 默认跟随 [followCursor]（true → 跟随光标，false → 自由浮窗），也可显式固定底部或固定顶部。
      */
@@ -166,6 +171,7 @@ object HardwareKeyboardPreferences {
             gamepad = p.getBoolean(PREFIX + "gamepad", true),
             showToolbar = p.getBoolean(PREFIX + "show_toolbar", true),
             showScreenKeyboard = p.getBoolean(PREFIX + "show_screen_keyboard", false),
+            forceConnected = p.getBoolean(PREFIX + "force_connected", false),
             candidateMode = candidateMode,
             candidateCount = p.getInt(PREFIX + CANDIDATE_COUNT, HardwareCandidatePageSize.DEFAULT)
                 .coerceIn(HardwareCandidatePageSize.MIN, HardwareCandidatePageSize.MAX),
@@ -199,6 +205,9 @@ object HardwareKeyboardPreferences {
         val devices = prefs.getStringSet(PREFIX + TYPED_DEVICES, null)?.toMutableSet() ?: mutableSetOf()
         if (devices.add(descriptor)) prefs.edit().putStringSet(PREFIX + TYPED_DEVICES, devices).apply()
     }
+    /** 强制硬件键盘模式（task-97）：自动检测不到也按已连接处理。 */
+    fun forceConnected(context: Context): Boolean =
+        SettingsPreferences.getPrefsPublic(context).getBoolean(PREFIX + "force_connected", false)
     /**
      * 自由拖动时浮窗停在哪（横、竖都是 0～1 的比例，转屏、换窗口大小照样对得上）。不带 [PREFIX]：
      * 拖一下不该让服务当成「实体键盘设置改了」重读一遍。以前只记在服务里，切到别的输入法（密码框换系统键盘）
@@ -311,7 +320,7 @@ object HardwareKeyboardPreferences {
             "game_passthrough", "tool_shortcuts", "lock_position",
             "toolbar_punctuation", "toolbar_symbols_collapsed", "toolbar_expanded",
             "mouse_side_buttons", "gamepad",
-            "show_toolbar", "show_screen_keyboard") ||
+            "show_toolbar", "show_screen_keyboard", "force_connected") ||
             com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.entries.any { it.key == key })
         val editor = SettingsPreferences.getPrefsPublic(context).edit().putBoolean(PREFIX + key, enabled)
         if (key == "follow_cursor") {

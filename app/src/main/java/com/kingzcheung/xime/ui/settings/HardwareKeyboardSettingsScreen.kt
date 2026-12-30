@@ -91,6 +91,10 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
             HardwareOption("显示屏幕键盘", "连接物理键盘时仍使用完整屏幕键盘，不收起为悬浮工具栏", options.showScreenKeyboard) {
                 save("show_screen_keyboard", it)
             }
+            // task-97：自动检测偶尔认不出实体键盘（keyboardType/descriptor 对不上）时的兜底开关。
+            HardwareOption("强制硬件键盘模式", "检测不到实体键盘时也按已连接处理（显示悬浮工具栏与候选窗）", options.forceConnected) {
+                save("force_connected", it)
+            }
             val fixedNote = options.fixedEdge?.let { "工具栏已固定在${it.label}，此选项不可用" }
             val hiddenNote = screenKeyboardNote ?: if (options.showToolbar) null else "工具栏已隐藏，此选项不可用"
             HardwareOption("显示工具栏", "关闭后仅在输入时显示候选窗，快捷键仍可使用", options.showToolbar,

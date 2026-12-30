@@ -18,6 +18,32 @@ internal fun hasPhysicalTextKeyboard(devices: Iterable<InputDevice>, typed: Set<
     isTextKeyboardCandidate(it) && it.descriptor in typed
 }
 
+/**
+ * 诊断用（task-97）：把每台输入设备的判定字段和结果打出来，用来查「设备明明在、App 却判未连接」。
+ * 只在 debug 日志里看，不参与任何判断。
+ */
+internal fun describeKeyboardCandidates(devices: Iterable<InputDevice>, typed: Set<String>): String {
+    val sb = StringBuilder("typed(").append(typed.size).append(")=").append(typed.joinToString(",")).append('\n')
+    for (d in devices) {
+        val enabled = d.isEnabled
+        val virtual = d.isVirtual
+        val kt = d.keyboardType
+        val src = d.sources
+        val supportsKb = d.supportsSource(InputDevice.SOURCE_KEYBOARD)
+        val desc = d.descriptor
+        sb.append("id=").append(d.id).append(" name=").append(d.name)
+            .append(" enabled=").append(enabled).append(" virtual=").append(virtual)
+            .append(" keyboardType=").append(kt)
+            .append(" sources=0x").append(Integer.toHexString(src))
+            .append(" supportsKeyboard=").append(supportsKb)
+            .append(" desc=").append(desc)
+            .append(" inTyped=").append(desc in typed)
+            .append(" isTextCandidate=").append(isTextKeyboardCandidate(d))
+            .append('\n')
+    }
+    return sb.toString()
+}
+
 /** 只有这些键能证明设备是真键盘；方向、媒体、音量、返回这类车和遥控器也有。 */
 internal fun isTypingKey(keyCode: Int): Boolean =
     keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z || keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||

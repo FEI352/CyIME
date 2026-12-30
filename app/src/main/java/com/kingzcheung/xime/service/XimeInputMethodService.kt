@@ -606,8 +606,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     private fun updateHardwareKeyboardConnection() {
         val devices = hardwareInputManager.inputDeviceIds.map(hardwareInputManager::getInputDevice).filterNotNull()
-        hardwareKeyboardDisplay = hardwareKeyboardDisplay.withConnection(hasPhysicalTextKeyboard(devices,
-            com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(this)))
+        val typed = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(this)
+        val force = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.forceConnected(this)
+        val detected = hasPhysicalTextKeyboard(devices, typed)
+        android.util.Log.i("HWKBD", "updateHardwareKeyboardConnection force=$force detected=$detected\n" +
+            describeKeyboardCandidates(devices, typed))
+        hardwareKeyboardDisplay = hardwareKeyboardDisplay.withConnection(force || detected)
     }
 
     /**
@@ -4616,6 +4620,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
         win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+        android.util.Log.i("HWKBD", "onConfigureWindow full=$isFullscreen candOnly=$isCandidatesOnly " +
+            "lp=${win.attributes.width}x${win.attributes.height} decor=${win.decorView.width}x${win.decorView.height}")
         configureImeWindowEdges(win)
     }
 
