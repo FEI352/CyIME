@@ -481,12 +481,13 @@ internal fun HardwareKeyboardCandidateBar(
                     .then(surface?.invoke() ?: Modifier.background(cardBackgroundColor))
                     .wheelSteps(wheelStep.takeIf { onWheelPage != null })
                     .testTag("hardware-candidate-card")
+                    .onSizeChanged { android.util.Log.i("HWKBD", "candidateCardBox=${it.width}x${it.height} contentW=${contentWidth.value}dp") }
                     .onGloballyPositioned { reportBounds(it.boundsInWindow().toAndroidBounds()) }
                     // 展开、收起和屏幕键盘的候选展开同一套动效：卡片高度按面板时长过渡，内容交叉淡入（用户 10-21）。
                     .animateContentSize(com.kingzcheung.xime.ui.theme.CyMotion.panel(expanded))
                     .padding(horizontal = 6.dp, vertical = 4.dp)
                     .glassTextHalo(textSurface?.halo)) {
-                    Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().onSizeChanged { android.util.Log.i("HWKBD", "contentColumn=${it.width}") }) {
                         if (!currentNotice.isNullOrEmpty()) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).testTag("hardware-forget-undo"),
@@ -533,8 +534,9 @@ internal fun HardwareKeyboardCandidateBar(
                                     onNextPage = onGridPage?.let { page -> { page(1) } },
                                     onCandidateLongPress = onCandidateLongPress?.let { lp -> { idx -> expanded = false; lp(idx) } },
                                 )
-                                else Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.weight(1f)) {
+                                else Row(Modifier.onSizeChanged { android.util.Log.i("HWKBD", "candidateRow=${it.width}") },
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f).onSizeChanged { android.util.Log.i("HWKBD", "candidateRowBox=${it.width}") }) {
                                         HardwareCandidateRow(
                                             candidates, comments, highlightIndex, hasPrevPage, hasNextPage,
                                             visuals, onCandidateSelect, onPrevious, onNext, showNumberLabels, commentsAreGlosses,
@@ -716,7 +718,8 @@ internal fun HardwareCandidateRow(
     val reportShown by rememberUpdatedState(onShown)
     val wheelPage by rememberUpdatedState(onWheelPage)
     val wheelStep = remember { { direction: Int -> wheelPage?.invoke(direction); Unit } }
-    Row(Modifier.wheelSteps(wheelStep.takeIf { onWheelPage != null }), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.wheelSteps(wheelStep.takeIf { onWheelPage != null })
+            .onSizeChanged { android.util.Log.i("HWKBD", "hardwareRow=${it.width}") }, verticalAlignment = Alignment.CenterVertically) {
         FixedCandidateStrip(shownWords, comments = comments,
             visuals = protectedVisuals,
             // 只在这一行从第一个排起时报（高亮把这一行往后挪了就是空表，不算）。
@@ -729,7 +732,8 @@ internal fun HardwareCandidateRow(
             highlightIndex = highlightIndex, showNumberLabels = showNumberLabels, itemSpacing = 8.dp,
             scrollable = scrollable, scrollKey = shownWords,
             commentsAreGlosses = commentsAreGlosses, glossEdgeCounts = true,
-            modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            modifier = Modifier.weight(1f).padding(vertical = 4.dp)
+                .onSizeChanged { android.util.Log.i("HWKBD", "strip=${it.width}") })
         if (showPageArrows && candidates.isNotEmpty() && onPrevious != null && (hasPrevPage || highlightIndex > 0)) {
             KeyboardToolbarButton(onPrevious, Color.Transparent,
                 modifier = Modifier.testTag("hardware-candidate-previous")) {

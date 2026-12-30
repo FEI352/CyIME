@@ -4622,6 +4622,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
         android.util.Log.i("HWKBD", "onConfigureWindow full=$isFullscreen candOnly=$isCandidatesOnly " +
             "lp=${win.attributes.width}x${win.attributes.height} decor=${win.decorView.width}x${win.decorView.height}")
+        win.decorView.post {
+            android.util.Log.i("HWKBD", "decorView after layout=${win.decorView.width}x${win.decorView.height} " +
+                "lp=${win.attributes.width}x${win.attributes.height}")
+        }
         configureImeWindowEdges(win)
     }
 
