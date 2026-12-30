@@ -186,6 +186,7 @@ internal fun HardwareKeyboardCandidateBar(
     val density = LocalDensity.current
     val context = LocalContext.current
     val fontSize = rememberCandidateTextSize().sp
+    val commentMode = rememberCandidateCommentsAllowed()
     val measurer = rememberTextMeasurer()
     val themeKey = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.key ?: cardBackgroundColor
     val shadowRadius = with(density) { 1.dp.toPx() }
@@ -268,8 +269,11 @@ internal fun HardwareKeyboardCandidateBar(
         val shownCount = candidates.size.coerceAtMost(MAX_VISIBLE_CANDIDATES)
         val commentStyle = TextStyle(fontSize = (fontSize.value * 11f / 19f).sp, fontFamily = AppFonts.commentFontFamily)
         val selectedWeight = LocalSelectedCandidateWeight.current
+        // 候选注释被隐藏（注释模式「隐藏」，或「自动」时候选栏太窄）时，候选条并不画注释，
+        // 所以量宽度也不能把注释宽度算进去——否则条子按「带注释」的宽度撑开，右边空出一大片。
+        val commentsShown = candidateCommentsVisible(maxCardWidth.value, density.fontScale, fontSize.value, commentMode)
         val textWidth = candidates.take(MAX_VISIBLE_CANDIDATES).mapIndexed { index, text ->
-            val comment = comments.getOrNull(index).orEmpty()
+            val comment = if (commentsShown) comments.getOrNull(index).orEmpty() else ""
             val raw = candidateNumberedText(text, index, showNumberLabels)
             val measuredText = if (ExtHanGlyphs.mayNeed(raw)) ExtHanGlyphs.styled(raw) else AnnotatedString(raw)
             measurer.measure(measuredText,
