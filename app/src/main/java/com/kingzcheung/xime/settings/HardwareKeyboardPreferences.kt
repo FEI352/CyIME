@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.settings
 
 import android.content.Context
+import com.kingzcheung.xime.service.HardwareCandidatePageSize
 
 data class HardwareKeyboardOptions(
     val ctrlSpace: Boolean = true,
@@ -74,6 +75,11 @@ data class HardwareKeyboardOptions(
      * 默认跟随 [followCursor]（true → 跟随光标，false → 自由浮窗），也可显式固定底部或固定顶部。
      */
     val candidateMode: HardwareCandidateMode = if (followCursor) HardwareCandidateMode.FOLLOW_CURSOR else HardwareCandidateMode.FREE_FLOAT,
+    /**
+     * 物理键盘候选窗每页候选数（task-63，默认 5，范围 1..10）。用户反馈「候选有些长，只需要 5 个」，
+     * 所以做成可调；候选窗按这个数显示/翻页（见 HardwareCandidatePageSize）。
+     */
+    val candidateCount: Int = HardwareCandidatePageSize.DEFAULT,
 )
 
 /**
@@ -161,6 +167,8 @@ object HardwareKeyboardPreferences {
             showToolbar = p.getBoolean(PREFIX + "show_toolbar", true),
             showScreenKeyboard = p.getBoolean(PREFIX + "show_screen_keyboard", false),
             candidateMode = candidateMode,
+            candidateCount = p.getInt(PREFIX + CANDIDATE_COUNT, HardwareCandidatePageSize.DEFAULT)
+                .coerceIn(HardwareCandidatePageSize.MIN, HardwareCandidatePageSize.MAX),
         )
     }
     private const val PASSTHROUGH_APPS = "passthrough_apps"
@@ -236,6 +244,12 @@ object HardwareKeyboardPreferences {
             editor.putBoolean(PREFIX + "follow_cursor", false)
         }
         editor.apply()
+    }
+    private const val CANDIDATE_COUNT = "candidate_count"
+    /** 物理键盘候选窗每页候选数（1..10，默认 5）。改完写 prefs，服务的 prefs 监听会重读并应用。 */
+    fun setCandidateCount(context: Context, count: Int) {
+        val v = count.coerceIn(HardwareCandidatePageSize.MIN, HardwareCandidatePageSize.MAX)
+        SettingsPreferences.getPrefsPublic(context).edit().putInt(PREFIX + CANDIDATE_COUNT, v).apply()
     }
     private const val FIXED_EDGE = "fixed_edge"
     private const val ARROW_KEYS = "arrow_keys"

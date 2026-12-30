@@ -74,7 +74,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import com.kingzcheung.xime.service.HardwareCursorAnchor
 
-private const val MAX_VISIBLE_CANDIDATES = com.kingzcheung.xime.service.HARDWARE_PAGE_SIZE
+private val MAX_VISIBLE_CANDIDATES: Int get() = com.kingzcheung.xime.service.HARDWARE_PAGE_SIZE
 internal val HardwareCandidateCornerRadius = 8.dp
 
 @Composable

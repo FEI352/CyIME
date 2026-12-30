@@ -1744,6 +1744,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             }
             if (key?.startsWith(com.kingzcheung.xime.settings.HardwareKeyboardPreferences.PREFIX) == true) {
                 uiState.value = uiState.value.copy(hardwareOptions = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.read(this))
+                com.kingzcheung.xime.service.HardwareCandidatePageSize.set(uiState.value.hardwareOptions.candidateCount)
                 com.kingzcheung.xime.ui.keyboard.GamepadFocus.enabled = uiState.value.hardwareOptions.gamepad
                 applyCompactMode()
             }
@@ -5965,6 +5966,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         symbolRestoreCompact = false
         schemaMenuRestoreCompact = false
         uiState.value = uiState.value.copy(hardwareOptions = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.read(this))
+                com.kingzcheung.xime.service.HardwareCandidatePageSize.set(uiState.value.hardwareOptions.candidateCount)
         com.kingzcheung.xime.ui.keyboard.GamepadFocus.enabled = uiState.value.hardwareOptions.gamepad
         // A hardware keyboard can switch editors without starting the soft input view.
         // Never keep the previous editor's position while waiting for this connection.

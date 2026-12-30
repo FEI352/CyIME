@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.HardwareArrowKeys
 import com.kingzcheung.xime.settings.HardwareCandidateMode
 import com.kingzcheung.xime.settings.HardwareKeyboardPreferences
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +67,11 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
             val screenKeyboardNote = if (options.showScreenKeyboard) "已开启显示屏幕键盘，不显示独立候选窗与悬浮工具栏" else null
             CandidateWindowModeOption(options.candidateMode, lockMessage = screenKeyboardNote) { mode ->
                 HardwareKeyboardPreferences.setCandidateMode(context, mode)
+                options = HardwareKeyboardPreferences.read(context)
+            }
+            // task-63：物理键盘候选窗每页候选数可调（默认 5，1..10）。
+            HardwareCandidateCountOption(options.candidateCount, lockMessage = screenKeyboardNote) { count ->
+                HardwareKeyboardPreferences.setCandidateCount(context, count)
                 options = HardwareKeyboardPreferences.read(context)
             }
             if (!options.showScreenKeyboard && options.candidateMode == HardwareCandidateMode.FIXED_BOTTOM) {
@@ -149,6 +155,43 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
                 HardwareKeyboardPreferences.setPassthroughApp(context, app, on)
                 options = HardwareKeyboardPreferences.read(context)
             }
+        }
+    }
+}
+
+/**
+ * 物理键盘候选窗每页候选数（task-63，默认 5，范围 1..10）。
+ */
+@Composable
+private fun HardwareCandidateCountOption(
+    selected: Int,
+    lockMessage: String? = null,
+    onSelect: (Int) -> Unit,
+) {
+    var value by remember(selected) { mutableStateOf(selected.toFloat()) }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            Modifier.settingsSearchAnchor("候选数量", bleed = 8.dp, bleedVertical = 4.dp)
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("候选数量", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.width(8.dp))
+                Text("${value.roundToInt()} 个", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            Text(lockMessage ?: "物理键盘候选窗每页显示的候选数（1–10，默认 5）",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(
+                value = value,
+                onValueChange = { value = it },
+                onValueChangeFinished = { onSelect(value.roundToInt()) },
+                valueRange = 1f..10f,
+                steps = 8,
+                enabled = lockMessage == null,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }

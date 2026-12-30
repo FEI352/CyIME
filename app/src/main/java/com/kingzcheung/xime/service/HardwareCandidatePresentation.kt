@@ -51,7 +51,24 @@ internal fun hardwareWindowSize(remaining: Int, fit: Int): Int {
     return remaining.coerceAtMost(f)
 }
 
-internal const val HARDWARE_PAGE_SIZE = 5
+/**
+ * 物理键盘候选窗每页候选数（设置项，默认 5，范围 1..10）。
+ * 2026-12-30 task-63：原来写死 5；现在可在 设置 → 物理键盘 → 候选数量 里调。
+ */
+internal object HardwareCandidatePageSize {
+    const val DEFAULT = 5
+    const val MIN = 1
+    const val MAX = 10
+    @Volatile
+    var current: Int = DEFAULT
+        private set
+    fun set(value: Int) {
+        current = value.coerceIn(MIN, MAX)
+    }
+}
+
+/** 当前生效的物理键盘每页候选数（见 [HardwareCandidatePageSize]）。 */
+internal val HARDWARE_PAGE_SIZE: Int get() = HardwareCandidatePageSize.current
 
 internal fun hardwareCandidatePresentation(
     state: CandidateState,
