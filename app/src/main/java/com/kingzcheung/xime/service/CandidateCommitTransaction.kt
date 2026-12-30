@@ -8,7 +8,7 @@ internal suspend fun PendingCandidateCommit.deliver(
 ): TextCommitResult {
     check(InputCommandOwner.requireOwner() === owner) { "Commit must retain its original command owner" }
     owner.validate()
-    val result = submit(text)
+    val result = submit(submittedText)
     if (result.accepted) accepted(this) else rejected(this)
     return result
 }

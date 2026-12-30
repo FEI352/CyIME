@@ -85,6 +85,7 @@ data class HardwareKeyboardOptions(
      * 所以做成可调；候选窗按这个数显示/翻页（见 HardwareCandidatePageSize）。
      */
     val candidateCount: Int = HardwareCandidatePageSize.DEFAULT,
+    val commitCommaPeriod: Boolean = true,
 )
 
 /**
@@ -172,6 +173,7 @@ object HardwareKeyboardPreferences {
             showToolbar = p.getBoolean(PREFIX + "show_toolbar", true),
             showScreenKeyboard = p.getBoolean(PREFIX + "show_screen_keyboard", false),
             forceConnected = p.getBoolean(PREFIX + "force_connected", false),
+            commitCommaPeriod = p.getBoolean(PREFIX + "commit_comma_period", true),
             candidateMode = candidateMode,
             candidateCount = p.getInt(PREFIX + CANDIDATE_COUNT, HardwareCandidatePageSize.DEFAULT)
                 .coerceIn(HardwareCandidatePageSize.MIN, HardwareCandidatePageSize.MAX),
@@ -316,7 +318,7 @@ object HardwareKeyboardPreferences {
     }
     fun set(context: Context, key: String, enabled: Boolean) {
         require(key in setOf("ctrl_space", "shift_tap", "follow_cursor", "avoid_editor", "dock_edge",
-            "page_minus_equals", "page_brackets", "page_comma_period", "bottom_bar", "association_in_window",
+            "page_minus_equals", "page_brackets", "page_comma_period", "bottom_bar", "association_in_window", "commit_comma_period",
             "game_passthrough", "tool_shortcuts", "lock_position",
             "toolbar_punctuation", "toolbar_symbols_collapsed", "toolbar_expanded",
             "mouse_side_buttons", "gamepad",

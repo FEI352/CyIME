@@ -137,12 +137,13 @@ internal fun screenDigitKeepsCapitals(profile: InputProfile, input: String?): Bo
 internal fun isHardwareArrow(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
     keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
 
-/** Paging reserves selected physical key pairs; [modified] excludes Shift so < and > share , and . */
+/** Paging reserves selected key pairs. Comma and period are paging keys only with Shift. */
 internal fun hardwareCandidatePageDirection(
     keyCode: Int,
     hasInput: Boolean,
     modified: Boolean,
     options: HardwareKeyboardOptions = HardwareKeyboardOptions(),
+    shifted: Boolean = false,
 ): Int {
     if (!hasInput || modified) return 0
     return when (keyCode) {
@@ -150,8 +151,8 @@ internal fun hardwareCandidatePageDirection(
         KeyEvent.KEYCODE_EQUALS -> if (options.pageMinusEquals) 1 else 0
         KeyEvent.KEYCODE_LEFT_BRACKET -> if (options.pageBrackets) -1 else 0
         KeyEvent.KEYCODE_RIGHT_BRACKET -> if (options.pageBrackets) 1 else 0
-        KeyEvent.KEYCODE_COMMA -> if (options.pageCommaPeriod) -1 else 0
-        KeyEvent.KEYCODE_PERIOD -> if (options.pageCommaPeriod) 1 else 0
+        KeyEvent.KEYCODE_COMMA -> if (shifted && options.pageCommaPeriod) -1 else 0
+        KeyEvent.KEYCODE_PERIOD -> if (shifted && options.pageCommaPeriod) 1 else 0
         else -> 0
     }
 }

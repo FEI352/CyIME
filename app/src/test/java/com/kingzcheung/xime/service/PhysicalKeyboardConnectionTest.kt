@@ -54,6 +54,22 @@ class PhysicalKeyboardConnectionTest {
             assertFalse("keycode $key", isTypingKey(key))
     }
 
+    @Test fun `unlisted keyboard evidence needs a real typing event and keyboard source`() {
+        fun event(id: Int = 48, key: Int = KeyEvent.KEYCODE_A, eventFlags: Int = KeyEvent.FLAG_FROM_SYSTEM,
+                  keyboard: Boolean = true) = mock<KeyEvent> {
+            on { deviceId } doReturn id
+            on { keyCode } doReturn key
+            on { flags } doReturn eventFlags
+            on { isFromSource(InputDevice.SOURCE_KEYBOARD) } doReturn keyboard
+        }
+        assertTrue(isUnlistedHardwareTypingEvent(event()))
+        assertFalse(isUnlistedHardwareTypingEvent(event(id = -1)))
+        assertFalse(isUnlistedHardwareTypingEvent(event(key = KeyEvent.KEYCODE_DPAD_UP)))
+        assertFalse(isUnlistedHardwareTypingEvent(event(eventFlags = 0)))
+        assertFalse(isUnlistedHardwareTypingEvent(event(eventFlags = KeyEvent.FLAG_FROM_SYSTEM or KeyEvent.FLAG_SOFT_KEYBOARD)))
+        assertFalse(isUnlistedHardwareTypingEvent(event(keyboard = false)))
+    }
+
     /** 熄屏手势由触摸屏报成 F4（#1238 打语音电话弹出键盘）：触摸屏不是键盘，不开方案选单；键盘、投屏和手势工具照旧。 */
     @Test fun `screen off gestures reported as F4 do not open the scheme menu`() {
         fun f4(source: InputDevice?, id: Int = 5) = mock<KeyEvent> { on { deviceId } doReturn id; on { device } doReturn source }

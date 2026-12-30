@@ -57,7 +57,7 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
             CandidatePageOption("中括号", "[ 上一页 / ] 下一页", "page_brackets", options.pageBrackets) {
                 save("page_brackets", it)
             }
-            CandidatePageOption("逗号和句号", ", 上一页 / . 下一页(含 < / >)", "page_comma_period", options.pageCommaPeriod) {
+            CandidatePageOption("尖括号", "< 上一页 / > 下一页", "page_comma_period", options.pageCommaPeriod) {
                 save("page_comma_period", it)
             }
             Text("组词时按 Shift + Delete 或 Shift + Backspace 可删除或降权高亮候选（2 秒内可撤销）；触屏长按或鼠标右键点击候选可打开固定、拆词与忘记菜单。",
@@ -74,6 +74,8 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
                 HardwareKeyboardPreferences.setCandidateCount(context, count)
                 options = HardwareKeyboardPreferences.read(context)
             }
+            HardwareOption("允许逗号句号上屏", "按逗号或句号时先上屏高亮候选，再输入标点。关闭后只输入标点。",
+                options.commitCommaPeriod) { save("commit_comma_period", it) }
             if (!options.showScreenKeyboard && options.candidateMode == HardwareCandidateMode.FIXED_BOTTOM) {
                 HardwareOption("底部候选", "固定在屏幕底部时，候选栏与屏幕等宽",
                     options.bottomBar) { save("bottom_bar", it) }

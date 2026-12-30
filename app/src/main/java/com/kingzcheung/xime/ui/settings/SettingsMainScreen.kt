@@ -474,7 +474,8 @@ internal fun readMainEntryStatus(context: android.content.Context): MainEntrySta
     val theme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(SettingsPreferences.getKeyboardTheme(context)).name
     val glass = com.kingzcheung.xime.settings.FrostedGlassPreferences.read(context).enabled
     val typedKb = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(context)
-    val detectedKb = com.kingzcheung.xime.service.hasPhysicalTextKeyboard(devices, typedKb)
+    val detectedKb = com.kingzcheung.xime.service.hasPhysicalTextKeyboard(devices, typedKb) ||
+        com.kingzcheung.xime.service.XimeInputMethodService.hasUnlistedHardwareKeyboard(devices, context.resources.configuration)
     val forceKb = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.forceConnected(context)
     android.util.Log.i("HWKBD", "readMainEntryStatus force=$forceKb detected=$detectedKb\n" +
         com.kingzcheung.xime.service.describeKeyboardCandidates(devices, typedKb))

@@ -11,4 +11,8 @@ internal data class PendingCandidateCommit(
     val isPrivate: Boolean = false,
     /** 插件面板候选：上屏到应用并关面板（见 [CandidateAction.panelCommit]）。 */
     val panelCommit: Boolean = false,
-)
+    /** Retry must keep the punctuation, while T9 learns only the candidate. */
+    val trailingLiteral: String = "",
+) {
+    val submittedText: String get() = text + trailingLiteral
+}

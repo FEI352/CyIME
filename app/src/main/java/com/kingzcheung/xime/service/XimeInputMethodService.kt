@@ -223,6 +223,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         private const val VOICE_PILL_SHOW_TIMEOUT_MS = 1500L
         /** 悬浮条出现、上一段收尾后稍等再开麦：避开键盘弹出动画和发送后输入框的重启。 */
         private const val VOICE_PILL_RESUME_DELAY_MS = 500L
+        // The settings screen lives in the same process as the IME. This is evidence
+        // from a live key event, never a stored preference or a guess from the device list alone.
+        @Volatile private var unlistedHardwareDeviceId: Int? = null
+
+        internal fun hasUnlistedHardwareKeyboard(
+            devices: List<android.view.InputDevice>, config: android.content.res.Configuration,
+        ): Boolean {
+            val id = unlistedHardwareDeviceId ?: return false
+            return devices.isNotEmpty() && devices.none { it.id == id } && config.hasVisibleQwertyKeyboard()
+        }
+
         internal const val TAG = "XimeInputMethodService"
         private const val DARK_MODE_LIGHT = 0
         private const val DARK_MODE_DARK = 1
@@ -584,9 +595,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         override fun onInputDeviceAdded(deviceId: Int) = refresh()
         override fun onInputDeviceRemoved(deviceId: Int) {
             typedHardwareDeviceIds -= deviceId
+            if (unlistedHardwareDeviceId == deviceId) unlistedHardwareDeviceId = null
+            if (lastUnresolvedDeviceId == deviceId) lastUnresolvedDeviceId = null
             refresh()
         }
-        override fun onInputDeviceChanged(deviceId: Int) = refresh()
+        override fun onInputDeviceChanged(deviceId: Int) {
+            typedHardwareDeviceIds -= deviceId
+            refresh()
+        }
         private fun refresh() = refreshHardwareKeyboardConnection()
     }
 
@@ -603,14 +619,33 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     /** 这次运行里已经确认过的设备 id：之后每一键不再去查设备。 */
     private val typedHardwareDeviceIds = mutableSetOf<Int>()
+    private var lastUnresolvedDeviceId: Int? = null
 
     private fun updateHardwareKeyboardConnection() {
-        val devices = hardwareInputManager.inputDeviceIds.map(hardwareInputManager::getInputDevice).filterNotNull()
-        val typed = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(this)
-        val force = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.forceConnected(this)
-        val detected = hasPhysicalTextKeyboard(devices, typed)
-        android.util.Log.i("HWKBD", "updateHardwareKeyboardConnection force=$force detected=$detected\n" +
-            describeKeyboardCandidates(devices, typed))
+        val ids = hardwareInputManager.inputDeviceIds
+        val devices = ids.map(hardwareInputManager::getInputDevice).filterNotNull()
+        val config = resources.configuration
+        val prefs = com.kingzcheung.xime.settings.HardwareKeyboardPreferences
+        val unlistedId = unlistedHardwareDeviceId
+        if (unlistedId != null) {
+            val resolved = devices.firstOrNull { it.id == unlistedId }
+            if (resolved != null) {
+                if (isTextKeyboardCandidate(resolved) && !resolved.descriptor.isNullOrEmpty()) {
+                    prefs.noteTypedKeyboard(this, resolved.descriptor)
+                    typedHardwareDeviceIds += unlistedId
+                }
+                unlistedHardwareDeviceId = null
+            } else if (devices.isEmpty() || !config.hasVisibleQwertyKeyboard()) {
+                unlistedHardwareDeviceId = null
+            }
+        }
+        val typed = prefs.typedKeyboards(this)
+        val force = prefs.forceConnected(this)
+        val unlisted = hasUnlistedHardwareKeyboard(devices, config)
+        val detected = hasPhysicalTextKeyboard(devices, typed) || unlisted
+        android.util.Log.i("HWKBD", "updateHardwareKeyboardConnection force=$force detected=$detected " +
+            "ids=${ids.contentToString()} unlisted=$unlisted keyboard=${config.keyboard} " +
+            "hardwareHidden=${config.hardKeyboardHidden}\n" + describeKeyboardCandidates(devices, typed))
         hardwareKeyboardDisplay = hardwareKeyboardDisplay.withConnection(force || detected)
     }
 
@@ -619,15 +654,31 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * 记下来，下次一接上就是。车、遥控器、鼠标接收器只发方向、媒体、返回这类键，永远不会走到这里。
      */
     private fun noteTypedHardwareKeyboard(keyCode: Int, event: KeyEvent?) {
-        if (event == null || event.deviceId == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD ||
-            event.deviceId in typedHardwareDeviceIds || !isTypingKey(keyCode)) return
-        val device = event.device ?: return
+        if (event == null || event.deviceId < 0 || !isTypingKey(keyCode) ||
+            (event.deviceId in typedHardwareDeviceIds && hasHardwareKeyboard)) return
+        val device = event.device
+        if (device == null) {
+            val config = resources.configuration
+            val evidence = isUnlistedHardwareTypingEvent(event) && config.hasVisibleQwertyKeyboard()
+            if (lastUnresolvedDeviceId != event.deviceId) {
+                lastUnresolvedDeviceId = event.deviceId
+                android.util.Log.i("HWKBD", "typing device unresolved: id=${event.deviceId} source=${event.source} " +
+                    "keyboard=${config.keyboard} hardwareHidden=${config.hardKeyboardHidden} evidence=$evidence")
+            }
+            if (evidence && unlistedHardwareDeviceId != event.deviceId) {
+                unlistedHardwareDeviceId = event.deviceId
+                refreshHardwareKeyboardConnection()
+            }
+            return
+        }
         if (!isTextKeyboardCandidate(device)) return
         val descriptor = device.descriptor?.takeIf { it.isNotEmpty() } ?: return
         typedHardwareDeviceIds += event.deviceId
-        if (descriptor in com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(this)) return
-        com.kingzcheung.xime.settings.HardwareKeyboardPreferences.noteTypedKeyboard(this, descriptor)
-        debugLog("Hardware keyboard: first typing key from ${device.name}, counts as a physical keyboard now")
+        val prefs = com.kingzcheung.xime.settings.HardwareKeyboardPreferences
+        if (descriptor !in prefs.typedKeyboards(this)) {
+            prefs.noteTypedKeyboard(this, descriptor)
+            debugLog("Hardware keyboard: first typing key from ${device.name}, counts as a physical keyboard now")
+        }
         refreshHardwareKeyboardConnection()
     }
     // 拖到哪记在设置里（#849）：换到系统键盘（密码框）、进程重启再回来还停在原处。读不到时底部正中。
@@ -1750,7 +1801,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 uiState.value = uiState.value.copy(hardwareOptions = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.read(this))
                 com.kingzcheung.xime.service.HardwareCandidatePageSize.set(uiState.value.hardwareOptions.candidateCount)
                 com.kingzcheung.xime.ui.keyboard.GamepadFocus.enabled = uiState.value.hardwareOptions.gamepad
-                applyCompactMode()
+                if (key == com.kingzcheung.xime.settings.HardwareKeyboardPreferences.PREFIX + "force_connected") {
+                    refreshHardwareKeyboardConnection()
+                } else applyCompactMode()
             }
             // 底部留白、调低按横竖屏分开存（键名带方向后缀），哪个方向的改了都重新量。
             // 「自动」和「贴到最底」存的贴底开关都是 true，两档互切时那个键不变、不会通知，要看位置键本身（PR #514）。
@@ -1763,6 +1816,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 decor?.requestApplyInsets()
             }
             when (key) {
+                SettingsPreferences.KEY_SHOW_CANDIDATE_COMMENTS, SettingsPreferences.KEY_CANDIDATE_COMMENT_MODE,
+                SettingsPreferences.KEY_CANDIDATE_COMMENT_CONTENT -> keyRouter.invalidateHardwareCandidateFit()
                 SettingsPreferences.KEY_INPUT_TEXT_LOCATION -> syncInlinePinyinLocation()
                 RimeConfigHelper.DEPLOYMENT_REVISION, com.kingzcheung.xime.settings.LanguagePreferences.KEY -> {
                     val languagesOnly = key == com.kingzcheung.xime.settings.LanguagePreferences.KEY
@@ -3839,7 +3894,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     onBoundsChanged = { updateHardwareSurfaceBounds(toolbar = false, it) },
                                     avoidBoundsInWindow = hardwareToolbarBounds.value,
                                     avoidCaret = state.cursorAnchor.takeIf { state.hardwareOptions.avoidEditor },
-                                    onShown = { words, count -> keyRouter.reportHardwareShown(words, count) },
+                                    onShown = { words, count ->
+                                        if (cand.hasSameSelectionSource(candidateState.value) &&
+                                            hardwareWindow == keyRouter.hardwareWindowStart(cand)) {
+                                            val source = if (hardwareCandidates.association) words
+                                                else baseHardwarePresentation.words.drop(hardwareWindow).take(words.size)
+                                            keyRouter.reportHardwareShown(source, count)
+                                        }
+                                    },
                                     fixedEdge = fixedEdge,
                                     typingCaret = state.cursorAnchor,
                                     typingEditor = state.editorBounds,
@@ -5559,16 +5621,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 return super.onKeyDown(keyCode, event)
             }
         }
-        // 按用户的翻页设置认翻页键（#549）：以前这里按默认全开算，关了「逗号和句号翻页」的 < > , . 也进这条路，
-        // 再被下面直接按全角上屏（＜），不像翻页开着时那样交给方案的标点表（< 出《〈«）。关了的键走普通符号那条路。
+        // 按用户的设置识别翻页键；裸按逗号和句号走硬件标点，Shift+, 和 Shift+. 仍可翻页。
         val pagingKey = hardwareCandidatePageDirection(keyCode, hasInput = true,
-            modified = e.isCtrlPressed || e.isAltPressed || e.isMetaPressed, options = uiState.value.hardwareOptions) != 0 &&
+            modified = e.isCtrlPressed || e.isAltPressed || e.isMetaPressed,
+            options = uiState.value.hardwareOptions, shifted = e.isShiftPressed) != 0 &&
             (!keyRouter.zhuyinHardwareActive() || zhuyinKeepsPagingKey(keyCode))
         if (hasHardwareKeyboard && pagingKey) {
             val symbol = keyCodeToKey(keyCode, e.isShiftPressed)
             if (symbol != null) {
                 val pageDirection = hardwareCandidatePageDirection(keyCode, hasInput = true,
-                    modified = false, options = uiState.value.hardwareOptions)
+                    modified = false, options = uiState.value.hardwareOptions, shifted = e.isShiftPressed)
                 if (pageDirection == 0) {
                     // Rime also binds -= and [] to paging. An explicitly disabled group
                     // must use the ordinary symbol-key path, not reach that second binding.
@@ -7954,6 +8016,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         navigationGlassStrip = null
         navigationGlassStripOrigin = null
         hardwareInputManager.unregisterInputDeviceListener(hardwareInputListener)
+        unlistedHardwareDeviceId = null
         inputStallWatchdog?.stop()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
         runtimeObserver?.stop()

@@ -20,6 +20,7 @@ class HardwareKeyboardPreferencesTest {
     @Before fun setUp() {
         whenever(context.getSharedPreferences(any(), any())).thenReturn(prefs)
         whenever(prefs.edit()).thenReturn(editor)
+        whenever(prefs.getInt(any(), any())).thenAnswer { it.getArgument<Int>(1) }
         whenever(prefs.getBoolean(any(), any())).thenAnswer {
             values[it.getArgument<String>(0)] ?: it.getArgument<Boolean>(1)
         }
@@ -75,6 +76,14 @@ class HardwareKeyboardPreferencesTest {
         assertEquals(HardwareKeyboardOptions(shiftTap = false, followCursor = false),
             HardwareKeyboardPreferences.read(context))
         assertEquals(original, values)
+    }
+
+    @Test fun commaPeriodConfirmsByDefaultAndPersists() {
+        assertTrue(HardwareKeyboardPreferences.read(context).commitCommaPeriod)
+        HardwareKeyboardPreferences.set(context, "commit_comma_period", false)
+        assertEquals(HardwareKeyboardOptions(commitCommaPeriod = false), HardwareKeyboardPreferences.read(context))
+        HardwareKeyboardPreferences.set(context, "commit_comma_period", true)
+        assertTrue(HardwareKeyboardPreferences.read(context).commitCommaPeriod)
     }
 
     @Test fun associationInWindowIsOnByDefaultAndPersists() {

@@ -205,17 +205,23 @@ internal class HardwareCandidateNavigation {
         shown = null
     }
 
+    fun invalidateFit() {
+        clearShown()
+        window = window?.copy(widths = emptyMap())
+    }
+
     /** Latest row's count, for windows not measured yet (paging back into the previous page). */
     private fun estimate(): Int = shown?.count?.coerceIn(1, HARDWARE_PAGE_SIZE) ?: HARDWARE_PAGE_SIZE
 
     /** Paging stride for the window starting at [start]: what the row shows of it, else the numbered ten. */
     fun step(state: CandidateState, start: Int = windowStart(state)): Int {
-        window?.takeIf { it.revision == state.engineRevision && it.candidates == state.candidates }
-            ?.widths?.get(start)?.let { return it.coerceIn(1, HARDWARE_PAGE_SIZE) }
-        val current = shown ?: return HARDWARE_PAGE_SIZE
+        val current = shown
         val words = state.candidates.drop(start).take(HARDWARE_PAGE_SIZE)
-        return if (current.words.size <= words.size && current.words == words.take(current.words.size))
-            current.count.coerceIn(1, HARDWARE_PAGE_SIZE) else HARDWARE_PAGE_SIZE
+        if (current != null && current.words.size <= words.size && current.words == words.take(current.words.size)) {
+            return current.count.coerceIn(1, HARDWARE_PAGE_SIZE)
+        }
+        return window?.takeIf { it.revision == state.engineRevision && it.candidates == state.candidates }
+            ?.widths?.get(start)?.coerceIn(1, HARDWARE_PAGE_SIZE) ?: HARDWARE_PAGE_SIZE
     }
 
     fun clear() { focus = null }

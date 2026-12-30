@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.service
 
+import android.content.res.Configuration
 import android.view.InputDevice
 import android.view.KeyEvent
 
@@ -17,6 +18,17 @@ internal fun isTextKeyboardCandidate(device: InputDevice): Boolean =
 internal fun hasPhysicalTextKeyboard(devices: Iterable<InputDevice>, typed: Set<String>): Boolean = devices.any {
     isTextKeyboardCandidate(it) && it.descriptor in typed
 }
+
+/** A vendor can deliver keyboard events before exposing their device to the IME's InputManager. */
+internal fun Configuration.hasVisibleQwertyKeyboard(): Boolean =
+    keyboard == Configuration.KEYBOARD_QWERTY && hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+
+internal fun isUnlistedHardwareTypingEvent(event: KeyEvent): Boolean =
+    event.deviceId >= 0 && isTypingKey(event.keyCode) &&
+        event.flags and KeyEvent.FLAG_FROM_SYSTEM != 0 &&
+        event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0 &&
+        event.isFromSource(InputDevice.SOURCE_KEYBOARD) &&
+        !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
 
 /**
  * 诊断用（task-97）：把每台输入设备的判定字段和结果打出来，用来查「设备明明在、App 却判未连接」。

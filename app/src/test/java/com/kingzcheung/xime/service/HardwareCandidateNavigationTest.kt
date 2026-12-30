@@ -539,6 +539,19 @@ class HardwareCandidateNavigationTest {
         assertEquals(4, navigation.selectedIndex(back))
     }
 
+    @Test fun freshMeasurementOverridesAnOlderWidthForThisWindow() {
+        val navigation = HardwareCandidateNavigation()
+        navigation.reportShown(tenOnOnePage.candidates, 4)
+        assertTrue(navigation.moveWindow(tenOnOnePage, 1))
+        assertTrue(navigation.moveWindow(tenOnOnePage, -1))
+        assertEquals(4, navigation.step(tenOnOnePage))
+        // Once annotations are on, only two of the four shown candidates fit.
+        navigation.reportShown(tenOnOnePage.candidates.take(4), 2)
+        assertEquals(2, navigation.step(tenOnOnePage))
+        navigation.invalidateFit()
+        assertEquals(HARDWARE_PAGE_SIZE, navigation.step(tenOnOnePage))
+    }
+
     @Test fun anUnmeasuredRowKeepsTheNumberedTen() {
         val navigation = HardwareCandidateNavigation()
         assertEquals(HARDWARE_PAGE_SIZE, navigation.step(twentyCandidates))

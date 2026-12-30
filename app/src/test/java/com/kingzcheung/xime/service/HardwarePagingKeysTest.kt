@@ -10,8 +10,8 @@ class HardwarePagingKeysTest {
     private val next = listOf(KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.KEYCODE_PERIOD)
 
     @Test fun compositionReservesAllPagingKeysEvenWithoutCandidates() {
-        previous.forEach { assertEquals(-1, hardwareCandidatePageDirection(it, hasInput = true, modified = false)) }
-        next.forEach { assertEquals(1, hardwareCandidatePageDirection(it, hasInput = true, modified = false)) }
+        previous.forEach { assertEquals(-1, hardwareCandidatePageDirection(it, hasInput = true, modified = false, shifted = true)) }
+        next.forEach { assertEquals(1, hardwareCandidatePageDirection(it, hasInput = true, modified = false, shifted = true)) }
     }
 
     @Test fun symbolsOnlyReturnWhenCompositionIsEmpty() {
@@ -40,9 +40,9 @@ class HardwarePagingKeysTest {
             for (group in previous.indices) {
                 val enabled = mask and (1 shl group) != 0
                 assertEquals("previous group $group mask $mask", if (enabled) -1 else 0,
-                    hardwareCandidatePageDirection(previous[group], true, false, options))
+                    hardwareCandidatePageDirection(previous[group], true, false, options, shifted = true))
                 assertEquals("next group $group mask $mask", if (enabled) 1 else 0,
-                    hardwareCandidatePageDirection(next[group], true, false, options))
+                    hardwareCandidatePageDirection(next[group], true, false, options, shifted = true))
                 for (key in listOf(previous[group], next[group])) {
                     assertEquals(0, hardwareCandidatePageDirection(key, false, false, options))
                     assertEquals(0, hardwareCandidatePageDirection(key, true, true, options))
@@ -52,15 +52,16 @@ class HardwarePagingKeysTest {
     }
 
     @Test fun angleBracketsFollowTheCommaPeriodChoiceAndKeepLiteralText() {
-        // Shift changes the symbol, not the physical key's paging group.
+        // Bare comma/period type punctuation; the shifted angle brackets are a paging group.
         for ((key, direction, symbol) in listOf(
             Triple(KeyEvent.KEYCODE_COMMA, -1, "<"),
             Triple(KeyEvent.KEYCODE_PERIOD, 1, ">"),
         )) {
             assertEquals(symbol, keyCodeToKey(key, true))
-            assertEquals(direction, hardwareCandidatePageDirection(key, true, false))
+            assertEquals(0, hardwareCandidatePageDirection(key, true, false))
+            assertEquals(direction, hardwareCandidatePageDirection(key, true, false, shifted = true))
             assertEquals(0, hardwareCandidatePageDirection(key, true, false,
-                HardwareKeyboardOptions(pageCommaPeriod = false)))
+                HardwareKeyboardOptions(pageCommaPeriod = false), shifted = true))
         }
     }
 
@@ -70,7 +71,7 @@ class HardwarePagingKeysTest {
         val outer = src.substringAfter("val pagingKey = hardwareCandidatePageDirection(").substringBefore("!= 0")
         org.junit.Assert.assertTrue(outer, "options = uiState.value.hardwareOptions" in outer)
         val off = HardwareKeyboardOptions(pageCommaPeriod = false)
-        assertEquals(0, hardwareCandidatePageDirection(KeyEvent.KEYCODE_COMMA, true, false, off))
-        assertEquals(0, hardwareCandidatePageDirection(KeyEvent.KEYCODE_PERIOD, true, false, off))
+        assertEquals(0, hardwareCandidatePageDirection(KeyEvent.KEYCODE_COMMA, true, false, off, shifted = true))
+        assertEquals(0, hardwareCandidatePageDirection(KeyEvent.KEYCODE_PERIOD, true, false, off, shifted = true))
     }
 }

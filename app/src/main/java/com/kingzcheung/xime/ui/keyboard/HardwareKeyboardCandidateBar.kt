@@ -267,22 +267,40 @@ internal fun HardwareKeyboardCandidateBar(
             )
         }
         val shownCount = candidates.size.coerceAtMost(MAX_VISIBLE_CANDIDATES)
-        val commentStyle = TextStyle(fontSize = (fontSize.value * 11f / 19f).sp, fontFamily = AppFonts.commentFontFamily)
+        val commentStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(
+            fontSize = (fontSize.value * 11f / 19f).sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+            fontFamily = AppFonts.commentFontFamily,
+        ))
         val selectedWeight = LocalSelectedCandidateWeight.current
         // 候选注释被隐藏（注释模式「隐藏」，或「自动」时候选栏太窄）时，候选条并不画注释，
         // 所以量宽度也不能把注释宽度算进去——否则条子按「带注释」的宽度撑开，右边空出一大片。
         val commentsShown = candidateCommentsVisible(maxCardWidth.value, density.fontScale, fontSize.value, commentMode)
-        val textWidth = candidates.take(MAX_VISIBLE_CANDIDATES).mapIndexed { index, text ->
-            val comment = if (commentsShown) comments.getOrNull(index).orEmpty() else ""
+        val rowWords = candidates.take(MAX_VISIBLE_CANDIDATES)
+        val corrections = shownCorrections(LocalCorrectedCandidates.current, commentsShown)
+        val learnt = LocalLearnedCandidates.current
+        val learnedPen = LocalLearnedMarkPen.current
+        val correctionScheme = LocalCorrectionFullScheme.current
+        val glossLabelWidths = HashMap<Int, Int>()
+        val textWidths = rowWords.mapIndexed { index, text ->
+            val secondary = candidateSecondaryText(if (commentsShown) comments.getOrNull(index).orEmpty() else "",
+                corrections[text].orEmpty(), correctionScheme)
             val raw = candidateNumberedText(text, index, showNumberLabels)
             val measuredText = if (ExtHanGlyphs.mayNeed(raw)) ExtHanGlyphs.styled(raw) else AnnotatedString(raw)
-            measurer.measure(measuredText,
+            val primary = measurer.measure(measuredText,
                 candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily,
                     if (index == highlightIndex) selectedWeight else androidx.compose.ui.text.font.FontWeight.Normal),
-                placeholders = ExtHanGlyphs.placeholdersFor(measuredText), softWrap = false).size.width +
-                if (comment.isEmpty()) 0 else measurer.measure(AnnotatedString(comment), commentStyle, softWrap = false).size.width +
-                    with(density) { 3.dp.roundToPx() }
-        }.sum()
+                placeholders = ExtHanGlyphs.placeholdersFor(measuredText), softWrap = false).size.width
+            val mark = if (commentsShown && text in learnt) with(density) {
+                learnedMarkReservedPx(fontSize, learnedPen, CANDIDATE_ITEM_PADDING, secondary.isNotEmpty())
+            } else 0
+            val annotation = if (secondary.isEmpty()) 0 else measurer.measure(secondary, commentStyle, softWrap = false).size.width +
+                with(density) { 3.dp.roundToPx() }
+            if (commentsAreGlosses && secondary.isNotEmpty() && corrections[text].isNullOrEmpty()) {
+                glossLabelWidths[index] = primary + mark
+            }
+            primary + mark + annotation
+        }
         val noticeText = forgetNotice?.takeIf { hasNotice }
         val noticeMinWidth = if (noticeText != null) {
             val measuredNotice = with(density) {
@@ -290,21 +308,41 @@ internal fun HardwareKeyboardCandidateBar(
             } + (if (onUndoForget != null) 88.dp else 28.dp)
             measuredNotice.coerceIn(minOf(280.dp, maxCardWidth), maxCardWidth)
         } else minOf(160.dp, maxCardWidth)
-        // 卡片按候选自身的宽度定，要把行里真正画出来的都算上：每个候选左右留白 4dp×2 加间距 8dp、注释，
-        // 以及展开、上一个、下一个三个 40dp 按钮里这一页实际出现的那几个。
-        val buttons = (if (candidates.size > 1) 1 else 0) +
-            (if (onPrevious != null && (hasPrevPage || highlightIndex > 0)) 1 else 0) +
+        val gridWords = gridCandidates?.takeIf { it.size > 1 }
+            ?: (if (expandedCandidates.size > candidates.size) expandedCandidates else candidates)
+                .take(MAX_VISIBLE_CANDIDATES)
+        val arrows = (if (onPrevious != null && (hasPrevPage || highlightIndex > 0)) 1 else 0) +
             (if (onNext != null && (hasNextPage || highlightIndex < candidates.lastIndex)) 1 else 0)
-        val naturalWidth = if (fullBottomStrip) maxCardWidth
-            else (with(density) { textWidth.toDp() } + (16 * shownCount + 40 * buttons + 12 + 8).dp)
-                .coerceIn(noticeMinWidth, maxCardWidth)
-        // 组词时和上屏后（联想）用同一条宽度：按当前这组候选实际算出来的 naturalWidth。
-        val contentWidth = naturalWidth
+        val legacyButtons = arrows + if (candidates.size > 1) 1 else 0
+        val textWidth = textWidths.sum()
+        val legacyWidth = with(density) { textWidth.toDp() } + (16 * shownCount + 40 * legacyButtons + 12 + 8).dp
+        // 注释浮窗按实际留给候选的空间排，侧边的按钮和卡片边距先扣掉。
+        val fitAnnotated = commentsShown && !fullBottomStrip && rowWords.isNotEmpty()
+        val buttons = arrows + if (gridWords.size > 1) 1 else 0
+        val (rawNaturalWidth, fittedWidth) = if (fitAnnotated) with(density) {
+            val spacing = 8.dp.roundToPx()
+            val controls = 2 * 6.dp.roundToPx() + buttons * 40.dp.roundToPx()
+            val padding = 2 * CANDIDATE_ITEM_PADDING.roundToPx()
+            val available = (maxCardWidth.roundToPx() - controls).coerceAtLeast(1)
+            val widths = textWidths.map { it + padding }
+            val edgeWidthAt: ((Int) -> Int)? = if (glossLabelWidths.isEmpty()) null else { index ->
+                glossLabelWidths[index]?.plus(padding) ?: widths[index]
+            }
+            val range = candidateWindow(widths.size, highlightIndex, available, spacing,
+                edgeWidthAt = edgeWidthAt) { widths[it] }
+            (controls + widths.sum() + spacing * (widths.size - 1)).toDp() to
+                (controls + range.sumOf { widths[it] } + spacing * (range.count() - 1)).toDp()
+        } else legacyWidth to legacyWidth
+        val contentWidth = if (fullBottomStrip) maxCardWidth else fittedWidth.coerceIn(noticeMinWidth, maxCardWidth)
         android.util.Log.i("HWKBD", "bar width: maxWidth=${maxWidth.value}dp safeHostW=${safeHostWidth.value} " +
-            "maxCardW=${maxCardWidth.value} n=${candidates.size} shown=$shownCount textW=${textWidth}px " +
-            "buttons=$buttons naturalW=${naturalWidth.value}dp contentW=${contentWidth.value}dp " +
+            "maxCardW=${maxCardWidth.value} n=${candidates.size} measured=$shownCount textW=${textWidth}px " +
+            "rawNaturalW=${rawNaturalWidth.value}dp contentW=${contentWidth.value}dp " +
             "constraintsMax=${constraints.maxWidth}px commentsShown=$commentsShown")
-        val reportFit = onShown.takeIf { !fullBottomStrip && contentWidth >= maxCardWidth }
+        val reportFit: ((List<String>, Int) -> Unit)? = if (!fullBottomStrip && onShown != null) {
+            { words, count ->
+                if (contentWidth >= maxCardWidth || (fitAnnotated && count < words.size)) onShown(words, count)
+            }
+        } else null
         val dockBounds = if (bottomDocked) hostPositionInWindow?.let { originInWindow ->
             avoidBoundsInWindow?.let { IntOffset(it.left - originInWindow.x, it.top - originInWindow.y) }
         } else null
@@ -513,9 +551,6 @@ internal fun HardwareKeyboardCandidateBar(
                             }
                         }
                         if (candidates.isNotEmpty()) {
-                            val gridWords = gridCandidates?.takeIf { it.size > 1 }
-                                ?: (if (expandedCandidates.size > candidates.size) expandedCandidates else candidates)
-                                    .take(MAX_VISIBLE_CANDIDATES)
                             // 底部通栏展开成网格时最多占屏高四成（原来贴底网格 148–260 dp）；浮窗照旧。
                             val gridMaxHeight = if (fullBottomStrip) (safeHostHeight * 0.42f).coerceIn(148.dp, 260.dp) else 236.dp
                             androidx.compose.animation.Crossfade(expanded,
@@ -726,7 +761,12 @@ internal fun HardwareCandidateRow(
             callbacks = CandidateBarCallbacks(
                 onCandidateSelect = { onCandidateSelect?.invoke(it) },
                 onCandidateLongPress = onCandidateLongPress,
-                onVisibleCandidatesChanged = { visible -> if (visible.isNotEmpty()) reportShown?.invoke(shownWords, visible.size) },
+                onVisibleCandidatesChanged = { visible ->
+                    if (com.kingzcheung.xime.BuildConfig.DEBUG && reportShown != null) {
+                        android.util.Log.i("HWKBD", "candidate fit: offered=${shownWords.size} visiblePrefix=${visible.size}")
+                    }
+                    if (visible.isNotEmpty()) reportShown?.invoke(shownWords, visible.size)
+                },
             ),
             fontSize = SettingsPreferences.getCandidateTextSize(context).sp,
             highlightIndex = highlightIndex, showNumberLabels = showNumberLabels, itemSpacing = 8.dp,

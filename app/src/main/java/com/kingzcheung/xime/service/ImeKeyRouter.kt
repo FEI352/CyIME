@@ -881,6 +881,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         hardwareNavigation.clearShown()
     }
 
+    internal fun invalidateHardwareCandidateFit() {
+        hardwareNavigation.invalidateFit()
+        publishHardwareCandidateSelection()
+    }
+
     internal fun hardwareMeasuredStep(state: CandidateState, start: Int): Int = hardwareSelectionRevision.intValue.let {
         hardwareNavigation.step(state, start)
     }
@@ -2010,20 +2015,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (englishAutoSpace.isArmed && consumeEnglishAutoSpace(key)) return@command
             // 实体键盘：大写字母组字（N、AGENTS）后打数字、点，原样接在后面上屏，不选词、不翻页（#528）。
             // 屏幕键盘的数字、点本来就把字母原样上屏（literalSubmission），不走这里。
-            // 点是翻页键，从翻页那条路进来时不带 hardwareEvent（#548），按 [hardwarePageDirection] 认。
-            val physical = hardwareEvent != null || hardwarePageDirection != 0
-            if (physical && capitalsKeepLiteralKey(key) && !service.uiState.value.isAsciiMode &&
+            if (hardwareEvent != null && capitalsKeepLiteralKey(key) && !service.uiState.value.isAsciiMode &&
                 service.t9PartialSegments.isEmpty() &&
                 hardwareEvent?.let { it.isCtrlPressed || it.isAltPressed || it.isMetaPressed } != true &&
                 compositionIsAllCapitals(service.rimeEngine.readQueuedInput())) {
                 commitHardwareLiteral(key)
-                return@command
-            }
-            // 数字后的 , .（3.14、1,000）：这两个是翻页键，走翻页那条路，不经过下面实体键盘那段 #527 的判断，
-            // 104 里只有 : 变半角（#548）。没在打字、光标前是数字时照半角上屏；打字中照旧翻页。
-            if (hardwareEvent == null && hardwarePageDirection != 0 && !zhuyinHardwareActive() &&
-                keepsDigitSeparatorHalfWidth(key)) {
-                commitDigitSeparator(key)
                 return@command
             }
             // 注音（大千）Shift+数字 / Ctrl+数字：按排在前面的注音键都处理完后的候选，选这一组的第 N 个，和光按数字选词同一条路
@@ -2048,6 +2044,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 service.uiState.value.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.ZHUYIN &&
                 routeZhuyinHardwareKey(key)) return@command
             if (hardwareEvent != null) {
+                if (hardwareEvent.hasNoModifiers() && (key == "," || key == ".")) {
+                    if (keepsDigitSeparatorHalfWidth(key)) commitDigitSeparator(key)
+                    else commitHardwareCommaPeriod(key)
+                    return@command
+                }
                 // Idle Tab belongs to the editor: single-line fields move focus (Shift+Tab backwards),
                 // multi-line ones insert a tab. Only an unfinished composition keeps Tab in the IME.
                 if (hardwareEvent.keyCode == KeyEvent.KEYCODE_TAB && service.t9PartialSegments.isEmpty() &&
@@ -3016,6 +3017,74 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             state.inputProfile.mode == com.kingzcheung.xime.settings.InputMode.KEYBOARD
     }
 
+    private suspend fun readHardwareCandidateInput(): Pair<HardwareCandidateSnapshot, Boolean?> {
+        // This read waits for the engine lock and never consumes commit text. In
+        // particular, a rapid letter followed by an arrow cannot see an old empty UI.
+        val composition = service.rimeEngine.readQueuedComposition()
+        if (composition != null &&
+            service.candidateState.value.engineRevision != composition.engineRevision) {
+            val transformed = service.candidateTransform.transform(composition.input, composition.preedit,
+                composition.candidates.toList(), composition.isAsciiMode, firstPage = !composition.hasPrevPage)
+            val injections = if (isT9Schema(service.uiState.value.currentSchemaId)) {
+                service.candidateTransform.transformForT9(com.kingzcheung.xime.rime.RimeProcessResult(
+                    true, "", composition.input, composition.preedit, composition.candidates,
+                    composition.isAsciiMode, composition.hasNextPage, composition.hasPrevPage,
+                    engineRevision = composition.engineRevision,
+                )).orEmpty()
+            } else emptyList()
+            withEditor {
+                if (service.rimeEngine.isCandidateRevisionCurrent(composition.engineRevision)) {
+                    service.sessionController.applyComposition(
+                        transformed?.let { composition.copy(candidates = it.candidates.toTypedArray()) } ?: composition,
+                        transformed?.actions ?: emptyList(), injections,
+                    )
+                }
+            }
+        }
+        val snapshot = withEditor {
+            val ui = service.uiState.value
+            hardwareCandidateSnapshot(service.candidateState.value,
+                ui.isAsciiMode || ui.inputProfile.typesLettersDirectly,
+                service.predictionManager.hasPendingPrediction)
+        }
+        val engineHasInput = composition
+            ?.takeIf { service.rimeEngine.isCandidateRevisionCurrent(it.engineRevision) }
+            ?.let { it.input.isNotEmpty() || service.t9PartialSegments.isNotEmpty() }
+        return snapshot to engineHasInput
+    }
+
+    private suspend fun commitHardwareCommaPeriod(key: String) {
+        val literal = service.textCommit.keyboardLiteral(key, hardware = true)
+        if (service.uiState.value.hardwareOptions.commitCommaPeriod) {
+            val (snapshot, engineHasInput) = readHardwareCandidateInput()
+            val choice = physicalCandidateDecision(HardwareCandidateKey.SPACE, snapshot, engineHasInput,
+                highlighted = hardwareNavigation.selectedIndex(snapshot) ?: 0)
+            if (choice is HardwareCandidateDecision.Confirm) {
+                val globalIndices = snapshot.expandedGlobalIndices
+                if (globalIndices != null) selectCandidateGlobalAsync(globalIndices[choice.index], snapshot.state)
+                else selectCandidateAsync(snapshot.windowStart + choice.index, snapshot = snapshot.state)
+                val waitingForEditor = withEditor {
+                    pendingCandidateCommit?.let { pending ->
+                        val withPunctuation = pending.copy(trailingLiteral = literal)
+                        pendingCandidateCommit = withPunctuation
+                        service.uiState.value = service.uiState.value.copy(rejectedCommitText = withPunctuation.submittedText)
+                        true
+                    } ?: false
+                }
+                if (!waitingForEditor && !consumeEnglishAutoSpace(literal)) {
+                    service.textCommit.commitCompositionAndLiteral(literal)
+                }
+                withEditor { publishHardwareCandidateSelection() }
+                return
+            }
+        }
+        val delivered = commitPreparedText(literal, isT9Schema(service.uiState.value.currentSchemaId))
+        if (delivered.accepted) withEditor {
+            service.updateUI()
+            service.maybeCollapseCandidatePage()
+        }
+    }
+
     /** Returns false when the key should continue through ordinary input handling. */
     private suspend fun processHardwareCandidateKey(event: KeyEvent, pageAtBoundary: Boolean = false,
         associationDigits: Boolean = false): Boolean {
@@ -3049,38 +3118,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 return true
             }
         }
-        // This read waits for the engine lock and never consumes commit text. In
-        // particular, a rapid letter followed by an arrow cannot see an old empty UI.
-        val composition = service.rimeEngine.readQueuedComposition()
-        if (composition != null &&
-            service.candidateState.value.engineRevision != composition.engineRevision) {
-            val transformed = service.candidateTransform.transform(composition.input, composition.preedit,
-                composition.candidates.toList(), composition.isAsciiMode, firstPage = !composition.hasPrevPage)
-            val injections = if (isT9Schema(service.uiState.value.currentSchemaId)) {
-                service.candidateTransform.transformForT9(com.kingzcheung.xime.rime.RimeProcessResult(
-                    true, "", composition.input, composition.preedit, composition.candidates,
-                    composition.isAsciiMode, composition.hasNextPage, composition.hasPrevPage,
-                    engineRevision = composition.engineRevision,
-                )).orEmpty()
-            } else emptyList()
-            withEditor {
-                if (service.rimeEngine.isCandidateRevisionCurrent(composition.engineRevision)) {
-                    service.sessionController.applyComposition(
-                        transformed?.let { composition.copy(candidates = it.candidates.toTypedArray()) } ?: composition,
-                        transformed?.actions ?: emptyList(), injections,
-                    )
-                }
-            }
-        }
-        val snapshot = withEditor {
-            val ui = service.uiState.value
-            hardwareCandidateSnapshot(service.candidateState.value,
-                ui.isAsciiMode || ui.inputProfile.typesLettersDirectly,
-                service.predictionManager.hasPendingPrediction)
-        }
-        val engineHasInput = composition
-            ?.takeIf { service.rimeEngine.isCandidateRevisionCurrent(it.engineRevision) }
-            ?.let { it.input.isNotEmpty() || service.t9PartialSegments.isNotEmpty() }
+        val (snapshot, engineHasInput) = readHardwareCandidateInput()
         val digitIndex = hardwareCandidateDigitIndex(event.keyCode, event.isShiftPressed)
         val arrowMode = service.uiState.value.hardwareOptions.arrowKeys
         val isArrow = key in listOf(HardwareCandidateKey.LEFT, HardwareCandidateKey.RIGHT,
@@ -4294,7 +4332,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             } },
             rejected = { withEditor {
                 pendingCandidateCommit = it
-                service.uiState.value = service.uiState.value.copy(rejectedCommitText = it.text)
+                service.uiState.value = service.uiState.value.copy(rejectedCommitText = it.submittedText)
                 FileLogger.w("InputLatency", "candidate commit not accepted: retained for retry")
             } },
             accepted = {
