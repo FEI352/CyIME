@@ -172,10 +172,10 @@ internal fun HardwareKeyboardCandidateBar(
     DisposableEffect(Unit) {
         onDispose { reportBounds(null); reportPreeditBounds(null); reportCovers(false) }
     }
-    // 一次输入（拼音没清空）里：卡片只往右加宽不缩回，横向位置定在开始打字的地方（用户 11-20，与 Windows 一致）。
-    // 以前每个字都按这组候选（注释时有时无）重算宽度、跟着光标横移，卡片一直晃。
+    // 一次输入（拼音没清空）里：横向位置定在开始打字的地方（用户 11-20，与 Windows 一致）。
+    // 2026-12-30（task-91）：宽度和「上屏后」走同一条算法——按当前实际候选重算 naturalWidth；
+    // 不再「只长不缩」把前面几个字母时的较宽宽度留住（会在右边空出一大片）。
     val inputActive = inputText.isNotEmpty() || preeditText.isNotEmpty() || auxCodeLabel.isNotEmpty()
-    val heldWidth = remember(inputActive, inputSessionId) { IntArray(1) }
     var startAnchor by remember(inputSessionId) { mutableStateOf<HardwareCursorAnchor?>(null) }
     // 记下这次输入开始后收到的第一个光标位置（光标位置可能晚一拍才到）。
     LaunchedEffect(inputSessionId, inputActive, cursorAnchor == null) {
@@ -294,10 +294,8 @@ internal fun HardwareKeyboardCandidateBar(
         val naturalWidth = if (fullBottomStrip) maxCardWidth
             else (with(density) { textWidth.toDp() } + (16 * shownCount + 40 * buttons + 12 + 8).dp)
                 .coerceIn(noticeMinWidth, maxCardWidth)
-        val contentWidth = if (fullBottomStrip || !inputActive) naturalWidth else with(density) {
-            heldWidth[0] = hardwareGrowOnlyWidth(heldWidth[0], naturalWidth.roundToPx(), 0, maxCardWidth.roundToPx())
-            heldWidth[0].toDp()
-        }
+        // 组词时和上屏后（联想）用同一条宽度：按当前这组候选实际算出来的 naturalWidth。
+        val contentWidth = naturalWidth
         val reportFit = onShown.takeIf { !fullBottomStrip && contentWidth >= maxCardWidth }
         val dockBounds = if (bottomDocked) hostPositionInWindow?.let { originInWindow ->
             avoidBoundsInWindow?.let { IntOffset(it.left - originInWindow.x, it.top - originInWindow.y) }

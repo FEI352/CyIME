@@ -3652,9 +3652,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             val hardwareWindow = if (hardwareExample) 0 else keyRouter.hardwareWindowStart(cand)
                             // 只打了大写字母（N、AGENTS）时数字原样接在后面上屏（#528），按了选不中，就不画编号。
                             val hardwareNumbers = !hardwareEnglish && !compositionIsAllCapitals(cand.inputText)
-                            // 上屏后的联想按数字不选（数字照字面打，他 12-16），不画编号；注音 Shift/Ctrl+数字照旧选联想，留着编号。
-                            val zhuyinAssociationDigits = !state.isAsciiMode &&
-                                state.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.ZHUYIN
+                            // 上屏后的联想候选也画序号（1-5），按数字能选（task-91：之前 12-16 起联想不画编号，
+                            // 用户反馈「序号没了、按数字选词就没有对应关系了」，改回和组词候选一样编号）。
                             com.kingzcheung.xime.gloss.CandidateGlossary.revision // 词典加载完成后重组
                             com.kingzcheung.xime.rime.AuxCodeComments.revision
                             val hardwareGlosses = !hardwareEnglish &&
@@ -3830,7 +3829,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     forgetNotice = state.forgetUndoMessage,
                                     onUndoForget = callbacks.onUndoForget.takeIf { CandidateForgetUndo.canUndo.value },
                                     // 英文直接输入的补全不编号：数字、空格照字面打（hello123），按了选不中（#526），和工具条一样。
-                                    showNumberLabels = hardwareNumbers && (!hardwareCandidates.association || zhuyinAssociationDigits),
+                                    showNumberLabels = hardwareNumbers,
                                     surface = hardwareSurface,
                                     onPreeditBoundsChanged = { updateHardwarePreeditBounds(it) },
                                     onBoundsChanged = { updateHardwareSurfaceBounds(toolbar = false, it) },
@@ -3916,7 +3915,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                         selectHardwareCandidate,
                                         null,
                                         null,
-                                        showNumberLabels = hardwareNumbers && (!hardwareCandidates.association || zhuyinAssociationDigits),
+                                        showNumberLabels = hardwareNumbers,
                                         commentsAreGlosses = false,
                                         onShown = { words, count -> keyRouter.reportHardwareShown(words, count) },
                                         onCandidateLongPress = openHardwareCandidateMenu,

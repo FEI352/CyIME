@@ -2084,7 +2084,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 // 接着打带数字的短语编码（dz 后按 1，有 dz1 这条短语）：数字照普通键送进 Rime，不选词也不原样上屏。
                 val phraseDigit = hardwareCandidateDigitIndex(hardwareEvent.keyCode, hardwareEvent.isShiftPressed) != null &&
                     continuesPhraseCode(key)
-                if (!phraseDigit && processHardwareCandidateKey(hardwareEvent)) return@command
+                // 上屏后的联想候选也带序号、数字键可选（task-91，同注音 Shift/Ctrl+数字那条路）。
+                if (!phraseDigit && processHardwareCandidateKey(hardwareEvent, associationDigits = true)) return@command
                 if (!phraseDigit && hardwareCandidateDigitIndex(hardwareEvent.keyCode, hardwareEvent.isShiftPressed) != null) {
                     // DefaultInput here means no numbered candidate owns this digit.
                     // Never send it back into the active T9 decoder as a new spelling.
