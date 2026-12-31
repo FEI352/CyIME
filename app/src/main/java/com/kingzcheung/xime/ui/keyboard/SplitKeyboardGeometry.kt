@@ -67,23 +67,19 @@ internal object SplitKeyboardGeometry {
     const val MIN_UNIT_DP = 28f
     /** 屏幕宽度不到这个值时分体太窄，自动用完整键盘；转到够宽的方向再分开（用户 11-05）。 */
     const val MIN_SCREEN_WIDTH_DP = 600
-    /** 较短边不到这个值的设备算手机（Android 平板、折叠屏内屏的较短边都在 600dp 以上）。 */
-    const val PHONE_MAX_SMALLEST_WIDTH_DP = 600
+    /** Android 大屏的最小宽度门槛。达到此宽度的直板平板也可竖屏分体。 */
+    private const val MIN_TABLET_SMALLEST_WIDTH_DP = 600
     /** 竖折痕离窗口中线超过窗口宽的这个比例，不当作「窗口跨在折痕两边」（三折叠只露一块、副屏）。 */
     private const val MAX_FOLD_OFFCENTER = 0.2f
 
     /**
-     * 这块屏幕上分体能不能分开（他 12-07「竖屏禁用，除非折叠屏」与 12-10 平板竖屏纠偏）：
-     * - 窗口跨在一条竖折痕两边（折叠屏展开，系统通过 FoldingFeature 报告）：分体；
-     * - 其余竖屏（高不小于宽，含手机竖屏与直板平板竖屏）：不分体，自动回退完整/单手键盘与常规边界调节；
-     * - 横屏（宽大于高）：屏宽够 [MIN_SCREEN_WIDTH_DP] 就分体。分体两半贴边占满屏宽，按屏宽判断。
-     * 普通手机与直板平板不报物理铰链折痕；折叠屏合上用外屏时也不报，竖着都不分体。
+     * 跨竖折痕时可分体。其他窗口需要至少 [MIN_SCREEN_WIDTH_DP] 宽，
+     * 横屏可分体，竖屏则还需达到 Android 的平板最小宽度门槛。
      */
-    @Suppress("UNUSED_PARAMETER")
     fun fitsScreen(screenWidthDp: Int, screenHeightDp: Int, smallestWidthDp: Int, fold: KeyboardFold?): Boolean {
         if (spansVerticalFold(fold)) return true
-        if (screenHeightDp >= screenWidthDp) return false
-        return screenWidthDp >= MIN_SCREEN_WIDTH_DP
+        if (screenWidthDp < MIN_SCREEN_WIDTH_DP) return false
+        return screenWidthDp > screenHeightDp || smallestWidthDp >= MIN_TABLET_SMALLEST_WIDTH_DP
     }
 
     /** 用系统配置和当前折痕判断（[KeyboardFoldState.fold] 只在输入法服务里有值，设置页等其他地方是 null）。 */

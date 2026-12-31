@@ -238,8 +238,8 @@ object SettingsPreferences {
     }
 
     /**
-     * 这块屏幕上分体键盘是否真的分开：「分体键盘」开着，且不是竖屏（折叠屏展开跨竖折痕除外）、屏幕够宽；
-     * 不分时用完整键盘，存着的开关不改。规则见 SplitKeyboardGeometry.fitsScreen。
+     * 分体键盘是否实际显示取决于已保存的开关和当前窗口。
+     * 支持够宽的横屏、平板竖屏和跨竖折痕的窗口，规则见 SplitKeyboardGeometry.fitsScreen。
      */
     fun isSplitKeyboardShown(
         context: Context,
