@@ -67,10 +67,33 @@ bar width: maxWidth=…dp safeHostW=… maxCardW=640.0 n=… shown=… textW=…
   重启时直接从设备 logcat 重取（缓冲区还在设备上）：`adb logcat -d | grep HWKBD`。
 - 设备经常掉线（adb USB 反复断），轮询时要容忍 `device not found`。
 
+## 2027-01-02 更新（1.16.20 / 1.16.21 之后）
+
+### 允许逗号句号上屏（task-109，1.16.20）
+- 设置 → 物理键盘 → **候选窗口** → 「允许逗号句号上屏」，文案：
+  「按逗号或句号时先上屏高亮候选，再输入标点。关闭后只输入标点。」默认开启。
+- prefs：`hardware_keyboard_commit_comma_period`（布尔，true 默认）。
+- 行为（`ImeKeyRouter.commitHardwareCommaPeriod`）：`hasNoModifiers()` 的 `,`/`.` 进来时先看开关；开着就用
+  `physicalCandidateDecision(HardwareCandidateKey.SPACE, ...)`（带 hardwareNavigation 当前高亮）取 `Confirm`，
+  先 `selectCandidateAsync(windowStart + index)` 上屏高亮候选，再把标点（`keyboardLiteral(key, hardware = true)`，
+  中文全角「，」「。」/ 英文半角）接到 1.16.20 的 `PendingCandidateCommit.trailingLiteral` 上或走
+  `commitCompositionAndLiteral`。没在组词（没有 Confirm）时直接 `commitPreparedText(literal)` 出标点。
+- Shift+, / Shift+. 仍然是翻页（`< >`）。
+- 实现提交 `76a09c49e` → v1.16.20（Release v1.16.20，GitHub Actions 52826386566），后来 1.16.21 又加了平板竖屏分体键盘。
+- 现在 GitHub Release Latest = v1.16.21（`b31120e24`）。
+
+### 上一节里「注释显示时 ~855dp 只排得下 2 个」的后续
+- 1.16.20 同时改了候选窗按可用宽度算候选组（候选数 + 注释宽度不够时 `visiblePrefix` 上报，少排的留在后续窗口；
+  `bar width` 日志新增 `visiblePrefix`、`rawNaturalW`）。README 里记的已知问题：注释设「自动」时平板候选项可能仍留白，
+  改成「显示」或「隐藏」即可。注释「隐藏」路径之前已验证正常。
+
 ## 相关提交 / 版本
 
 - 1.16.16 `4d66b0a40`：组词宽度改成天然宽（去掉 heldWidth 只长不缩）；上屏后联想恢复 1-5 序号 + 数字可选。
 - 1.16.17 `4407c5e1d`：注释隐藏时不预留注释宽度（**注释隐藏那条已解决**）。
 - 1.16.18 `265327004`：HWKBD 键盘检测日志 + 强制硬件键盘模式 + `bar width` 日志。
 - 1.16.19 `3cff8e8ec`：候选栏各层宽度日志（candidateCardBox / contentColumn / … / decorView）。
-  GitHub Release v1.16.19 为该版本，Latest。
+- 1.16.20 `76a09c49e`：允许逗号句号上屏（设置项 + `commitHardwareCommaPeriod`）+ 候选按可用宽度分组/排版裁切上报；
+  磁吸键盘识别证据（Q 键 + 打字事件）也在这版改。
+- 1.16.21 `b31120e24`：允许平板竖屏分体键盘。
+- GitHub Release Latest = v1.16.21；1.16.19 是诊断版的 Release。
